@@ -43,18 +43,59 @@
         <h2 class="text-xl font-bold text-slate-900">Saved Proposals</h2>
         <p class="text-sm text-slate-500">Manage, reopen, or generate wedding proposals on the spot.</p>
       </div>
-      <div class="flex items-center gap-4">
+      <div class="flex items-center gap-3">
         <div class="bg-rose-50 border border-rose-100 rounded-lg px-4 py-2 text-center">
-          <span class="block text-2xl font-black text-rose-600" id="totalProposalsCount">0</span>
-          <span class="text-[10px] uppercase font-bold text-rose-800">Total Saved</span>
+          <span class="block text-2xl font-black text-rose-600" id="activeProposalsCount">0</span>
+          <span class="text-[10px] uppercase font-bold text-rose-800">Active</span>
+        </div>
+        <div class="bg-slate-100 border border-slate-200 rounded-lg px-4 py-2 text-center">
+          <span class="block text-2xl font-black text-slate-600" id="closedProposalsCount">0</span>
+          <span class="text-[10px] uppercase font-bold text-slate-600">Closed</span>
         </div>
       </div>
     </div>
 
-    <div class="flex items-center justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+    <!-- ACTIVE / CLOSED TABS -->
+    <div class="flex items-center gap-2 border-b border-slate-200">
+      <button id="tabActiveBtn" type="button" onclick="setDashboardTab('active')" class="px-5 py-2.5 text-sm font-bold border-b-2 border-rose-600 text-rose-600 bg-white rounded-t-lg transition flex items-center gap-2">
+        <i data-lucide="folder-open" class="w-4 h-4"></i> Active Events
+        <span id="tabActiveBadge" class="text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded-full">0</span>
+      </button>
+      <button id="tabClosedBtn" type="button" onclick="setDashboardTab('closed')" class="px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 rounded-t-lg transition flex items-center gap-2">
+        <i data-lucide="archive" class="w-4 h-4"></i> Closed Events
+        <span id="tabClosedBadge" class="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">0</span>
+      </button>
+    </div>
+
+    <!-- SEARCH & DATE FILTER BAR -->
+    <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
       <div class="relative flex-1 max-w-md">
-        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
-        <input type="text" id="searchInput" oninput="renderDashboardTable()" placeholder="Search by Bride, Groom, or Venue..." class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rose-500">
+        <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Search</label>
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+          <input type="text" id="searchInput" oninput="renderDashboardTable()" placeholder="Search by Bride, Groom, or Venue..." class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-rose-500">
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-end gap-3">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">From Date</label>
+          <input type="date" id="filterStartDate" onchange="renderDashboardTable()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500">
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">To Date</label>
+          <input type="date" id="filterEndDate" onchange="renderDashboardTable()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500">
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Sort by Date</label>
+          <select id="sortOrderSelect" onchange="renderDashboardTable()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500">
+            <option value="asc">Soonest First</option>
+            <option value="desc">Latest First</option>
+          </select>
+        </div>
+        <button type="button" onclick="clearDateFilters()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-xs rounded-lg border border-slate-300 transition">
+          Clear Filters
+        </button>
       </div>
     </div>
 
@@ -712,7 +753,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
     import { 
-      getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot 
+      getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot 
     } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby10qHFOeHwCS0e07ayzgS13xz0ca5knfITuGSJdC2WiUwH1feVlvVK_9QwZQ2AY6WP/exec";
@@ -733,6 +774,8 @@
 
     let currentProposalId = null;
     let currentProposalEmailStatus = { emailSent: false, emailSentAt: null };
+    let currentProposalClosed = false;
+    let currentDashboardTab = 'active'; // 'active' or 'closed'
 
     onSnapshot(proposalsCol, (snapshot) => {
       const proposals = [];
@@ -742,6 +785,43 @@
       window.allProposals = proposals;
       renderDashboardTable();
     });
+
+    window.setDashboardTab = function(tab) {
+      currentDashboardTab = tab;
+      const activeBtn = document.getElementById('tabActiveBtn');
+      const closedBtn = document.getElementById('tabClosedBtn');
+
+      if (tab === 'active') {
+        activeBtn.className = "px-5 py-2.5 text-sm font-bold border-b-2 border-rose-600 text-rose-600 bg-white rounded-t-lg transition flex items-center gap-2";
+        closedBtn.className = "px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 rounded-t-lg transition flex items-center gap-2";
+      } else {
+        closedBtn.className = "px-5 py-2.5 text-sm font-bold border-b-2 border-slate-700 text-slate-800 bg-white rounded-t-lg transition flex items-center gap-2";
+        activeBtn.className = "px-5 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 rounded-t-lg transition flex items-center gap-2";
+      }
+      renderDashboardTable();
+    };
+
+    window.clearDateFilters = function() {
+      document.getElementById('filterStartDate').value = '';
+      document.getElementById('filterEndDate').value = '';
+      document.getElementById('searchInput').value = '';
+      document.getElementById('sortOrderSelect').value = 'asc';
+      renderDashboardTable();
+    };
+
+    window.toggleCloseEvent = async function(id, shouldClose) {
+      const actionText = shouldClose ? "close this event and move it to Closed Events" : "reopen this event and move it back to Active Events";
+      if (!confirm(`Are you sure you want to ${actionText}?`)) return;
+
+      try {
+        await updateDoc(doc(db, "proposals", id), {
+          closed: shouldClose,
+          closedAt: shouldClose ? new Date().toISOString() : null
+        });
+      } catch (err) {
+        alert("Error updating event status: " + err.message);
+      }
+    };
 
     window.showDashboard = function() {
       document.getElementById('dashboardView').classList.remove('hidden');
@@ -753,6 +833,7 @@
     window.createNewProposal = function() {
       currentProposalId = Date.now().toString();
       currentProposalEmailStatus = { emailSent: false, emailSentAt: null };
+      currentProposalClosed = false;
       clearEditorFields();
       resetDefaultBaseItems();
       updateEmailBadgeHeader();
@@ -819,6 +900,7 @@
         emailSent: p.emailSent || false,
         emailSentAt: p.emailSentAt || null
       };
+      currentProposalClosed = p.closed || false;
 
       if (p.storeLocationName && p.storeEmail) {
         document.getElementById('storeLocationSelect').value = `${p.storeLocationName}|${p.storeEmail}`;
@@ -893,23 +975,57 @@
     window.renderDashboardTable = function() {
       const proposals = window.allProposals || [];
       const search = (document.getElementById('searchInput')?.value || '').toLowerCase();
+      const startDate = document.getElementById('filterStartDate')?.value || '';
+      const endDate = document.getElementById('filterEndDate')?.value || '';
+      const sortOrder = document.getElementById('sortOrderSelect')?.value || 'asc';
       const tbody = document.getElementById('proposalsTableBody');
       if (!tbody) return;
 
-      tbody.innerHTML = '';
-      document.getElementById('totalProposalsCount').textContent = proposals.length;
+      const activeCount = proposals.filter(p => !p.closed).length;
+      const closedCount = proposals.filter(p => p.closed === true).length;
 
-      const filtered = proposals.filter(p => 
-        (p.brideName && p.brideName.toLowerCase().includes(search)) ||
-        (p.groomName && p.groomName.toLowerCase().includes(search)) ||
-        (p.ceremonyVenue && p.ceremonyVenue.toLowerCase().includes(search))
-      );
+      document.getElementById('activeProposalsCount').textContent = activeCount;
+      document.getElementById('closedProposalsCount').textContent = closedCount;
+      document.getElementById('tabActiveBadge').textContent = activeCount;
+      document.getElementById('tabClosedBadge').textContent = closedCount;
+
+      tbody.innerHTML = '';
+
+      let filtered = proposals.filter(p => {
+        const isClosed = p.closed === true;
+        if (currentDashboardTab === 'active' && isClosed) return false;
+        if (currentDashboardTab === 'closed' && !isClosed) return false;
+
+        const matchesSearch = !search ||
+          (p.brideName && p.brideName.toLowerCase().includes(search)) ||
+          (p.groomName && p.groomName.toLowerCase().includes(search)) ||
+          (p.ceremonyVenue && p.ceremonyVenue.toLowerCase().includes(search));
+
+        if (!matchesSearch) return false;
+
+        const evDate = p.eventDate || '';
+        if (startDate && (!evDate || evDate < startDate)) return false;
+        if (endDate && (!evDate || evDate > endDate)) return false;
+
+        return true;
+      });
+
+      // Sort by Event Date
+      filtered.sort((a, b) => {
+        const dateA = a.eventDate || '9999-12-31';
+        const dateB = b.eventDate || '9999-12-31';
+        if (sortOrder === 'asc') {
+          return dateA.localeCompare(dateB);
+        } else {
+          return dateB.localeCompare(dateA);
+        }
+      });
 
       if (filtered.length === 0) {
         tbody.innerHTML = `
           <tr>
             <td colspan="7" class="p-8 text-center text-slate-400 italic">
-              No saved proposals found. Click "Create New Proposal" to get started!
+              No ${currentDashboardTab} proposals found matching your filters.
             </td>
           </tr>`;
         return;
@@ -932,6 +1048,10 @@
           `;
         }
 
+        const closeBtnHtml = p.closed
+          ? `<button onclick="toggleCloseEvent('${p.id}', false)" class="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded text-xs font-semibold flex items-center gap-1 mx-auto mt-1" title="Reopen Event"><i data-lucide="rotate-ccw" class="w-3 h-3"></i> Reopen</button>`
+          : `<button onclick="toggleCloseEvent('${p.id}', true)" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1 mx-auto mt-1" title="Close Event"><i data-lucide="archive" class="w-3 h-3"></i> Close Event</button>`;
+
         const tr = document.createElement('tr');
         tr.className = "hover:bg-slate-50 transition";
         tr.innerHTML = `
@@ -944,9 +1064,12 @@
           <td class="p-4 text-right font-bold text-slate-800">$${grandTotalVal}</td>
           <td class="p-4 text-right font-semibold text-emerald-600">$${paymentsVal}</td>
           <td class="p-4 text-right font-black text-rose-600">$${balanceVal}</td>
-          <td class="p-4 text-center space-x-2">
-            <button onclick="editProposal('${p.id}')" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-xs font-semibold">Edit</button>
-            <button onclick="deleteProposal('${p.id}')" class="px-2 py-1 text-slate-400 hover:text-rose-600 rounded text-xs"><i data-lucide="trash-2" class="w-4 h-4 inline"></i></button>
+          <td class="p-4 text-center whitespace-nowrap">
+            <div class="flex items-center justify-center gap-1.5">
+              <button onclick="editProposal('${p.id}')" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-xs font-semibold">Edit</button>
+              <button onclick="deleteProposal('${p.id}')" class="px-2 py-1 text-slate-400 hover:text-rose-600 rounded text-xs" title="Delete"><i data-lucide="trash-2" class="w-4 h-4 inline"></i></button>
+            </div>
+            ${closeBtnHtml}
           </td>
         `;
         tbody.appendChild(tr);
@@ -1084,6 +1207,7 @@
         balanceDue: document.getElementById('balanceDueDisplay').textContent,
         emailSent: currentProposalEmailStatus.emailSent,
         emailSentAt: currentProposalEmailStatus.emailSentAt,
+        closed: currentProposalClosed,
         items: savedItems
       };
     }
